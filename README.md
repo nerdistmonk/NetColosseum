@@ -25,13 +25,13 @@ Both versions are a single script that serves the forum on port 8080 and keeps i
 2. Open it in a browser on the same machine: `http://localhost:8080/`.
 3. **Change the admin PIN straight away.** It is `0000` until you do. Use the "Change Admin PIN" form on the forum home page.
 
-### forum.py (modern Python 3)
+### forum.py (modern Linux, Python 3)
 
 ```
 python3 forum.py
 ```
 
-Stop it with Ctrl-C. It only listens on `localhost` by default.
+Stop it with Ctrl-C. It only listens on `localhost` by default. It is written for current Linux systems and is not meant for classic Mac OS; use `forum68k.py` there.
 
 ### forum68k.py (MacPython 1.5.2, 68k Macs)
 
@@ -49,7 +49,7 @@ The server handles one request at a time, which is fine for a small forum.
    - `forum.py`: change `'localhost'` to `''` in the `HTTPServer((...))` line at the bottom.
 2. Find the machine's IP address (on a classic Mac, the TCP/IP or MacTCP control panel; on Linux, `ip addr`).
 3. On the other machines, open `http://<that-ip>:8080/`.
-4. Allow port 8080 through any firewall on the host if it blocks it.
+4. Allow port 8080 through any firewall on the host if it blocks it (on Linux, for example `sudo ufw allow from 192.168.0.0/24 to any port 8080`, adjusting the subnet to yours).
 
 Notes for old browsers such as Netscape Communicator 4.08:
 
