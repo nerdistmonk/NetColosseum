@@ -46,6 +46,9 @@ def slugify(text):
     text = re.sub(r'[^\w\s-]', '', text).strip().lower()
     return re.sub(r'[-\s]+', '-', text) or 'thread'
 
+def clean_line(text):
+    return text.replace('\r', ' ').replace('\n', ' ').strip()
+
 def is_safe_path(base_dir, path):
     target = os.path.abspath(path)
     return os.path.commonpath([base_dir, target]) == base_dir
@@ -75,7 +78,8 @@ class FlatFileForumHandler(http.server.BaseHTTPRequestHandler):
             file_subpath = path.split("media/", 1)[1]
             file_path = os.path.join(DATA_DIR, file_subpath)
             
-            if is_safe_path(DATA_DIR, file_path) and os.path.exists(file_path) and os.path.isfile(file_path):
+            is_image = os.path.splitext(file_subpath)[1].lower() in ('.png', '.jpg', '.jpeg', '.gif', '.webp')
+            if '/' in file_subpath and is_image and is_safe_path(DATA_DIR, file_path) and os.path.isfile(file_path):
                 self.serve_file(file_path)
             else:
                 self.send_error(404, "File Not Found")
@@ -129,10 +133,10 @@ class FlatFileForumHandler(http.server.BaseHTTPRequestHandler):
         admin_pin = get_admin_pin()
 
         if action == 'create_thread':
-            title = form_data.get('title', '').strip()
-            author = form_data.get('author', 'Anonymous').strip() or 'Anonymous'
+            title = clean_line(form_data.get('title', ''))
+            author = clean_line(form_data.get('author', 'Anonymous')) or 'Anonymous'
             message = form_data.get('message', '').strip()
-            thread_pin = form_data.get('thread_pin', '').strip()
+            thread_pin = clean_line(form_data.get('thread_pin', ''))
 
             if title and message:
                 thread_slug = f"{slugify(title)}-{int(time.time())}"
@@ -155,15 +159,15 @@ class FlatFileForumHandler(http.server.BaseHTTPRequestHandler):
 
                     redirect_url = f"/thread/{thread_slug}"
                     if thread_pin:
-                        redirect_url += f"?pin={thread_pin}"
+                        redirect_url += "?pin=" + urllib.parse.quote(thread_pin)
                     self.redirect(redirect_url)
                     return
 
         elif action == 'reply':
             thread_slug = form_data.get('thread_slug', '')
-            author = form_data.get('author', 'Anonymous').strip() or 'Anonymous'
+            author = clean_line(form_data.get('author', 'Anonymous')) or 'Anonymous'
             message = form_data.get('message', '').strip()
-            current_pin = form_data.get('current_pin', '').strip()
+            current_pin = clean_line(form_data.get('current_pin', ''))
 
             thread_dir = os.path.join(DATA_DIR, thread_slug)
             if message and is_safe_path(DATA_DIR, thread_dir) and os.path.exists(thread_dir):
@@ -176,7 +180,7 @@ class FlatFileForumHandler(http.server.BaseHTTPRequestHandler):
 
                 redirect_url = f"/thread/{thread_slug}"
                 if current_pin:
-                    redirect_url += f"?pin={current_pin}"
+                    redirect_url += "?pin=" + urllib.parse.quote(current_pin)
                 self.redirect(redirect_url)
                 return
 
@@ -200,9 +204,9 @@ class FlatFileForumHandler(http.server.BaseHTTPRequestHandler):
 
         elif action == 'edit_thread_title':
             thread_slug = form_data.get('thread_slug', '').strip()
-            new_title = form_data.get('new_title', '').strip()
-            username = form_data.get('username', '').strip()
-            current_pin = form_data.get('current_pin', '').strip()
+            new_title = clean_line(form_data.get('new_title', ''))
+            username = clean_line(form_data.get('username', ''))
+            current_pin = clean_line(form_data.get('current_pin', ''))
 
             thread_dir = os.path.join(DATA_DIR, thread_slug)
             if is_safe_path(DATA_DIR, thread_dir) and os.path.exists(thread_dir) and new_title and username:
@@ -217,7 +221,7 @@ class FlatFileForumHandler(http.server.BaseHTTPRequestHandler):
 
                     if username.lower() == original_author.lower():
                         if re.search(r'^TITLE:.*$', content, re.M):
-                            updated_content = re.sub(r'^TITLE:.*$', f'TITLE:{new_title}', content, flags=re.M)
+                            updated_content = re.sub(r'^TITLE:.*$', lambda m: f'TITLE:{new_title}', content, count=1, flags=re.M)
                         else:
                             updated_content = f'TITLE:{new_title}\n' + content
 
@@ -226,7 +230,7 @@ class FlatFileForumHandler(http.server.BaseHTTPRequestHandler):
 
             redirect_url = f"/thread/{thread_slug}"
             if current_pin:
-                redirect_url += f"?pin={current_pin}"
+                redirect_url += "?pin=" + urllib.parse.quote(current_pin)
             self.redirect(redirect_url)
             return
 
@@ -245,7 +249,7 @@ class FlatFileForumHandler(http.server.BaseHTTPRequestHandler):
             thread_slug = form_data.get('thread_slug', '').strip()
             file_id = form_data.get('file_id', '').strip()
             pin = form_data.get('pin', '').strip()
-            current_pin = form_data.get('current_pin', '').strip()
+            current_pin = clean_line(form_data.get('current_pin', ''))
 
             if pin == admin_pin and file_id:
                 thread_dir = os.path.join(DATA_DIR, thread_slug)
@@ -260,7 +264,7 @@ class FlatFileForumHandler(http.server.BaseHTTPRequestHandler):
 
             redirect_url = f"/thread/{thread_slug}"
             if current_pin:
-                redirect_url += f"?pin={current_pin}"
+                redirect_url += "?pin=" + urllib.parse.quote(current_pin)
             self.redirect(redirect_url)
             return
 
@@ -494,7 +498,7 @@ class FlatFileForumHandler(http.server.BaseHTTPRequestHandler):
                         <input type="hidden" name="action" value="delete_post">
                         <input type="hidden" name="thread_slug" value="{thread_slug}">
                         <input type="hidden" name="file_id" value="{file_id}">
-                        <input type="hidden" name="current_pin" value="{provided_pin}">
+                        <input type="hidden" name="current_pin" value="{html.escape(provided_pin)}">
                         <input type="password" name="pin" placeholder="Admin PIN" maxlength="4" required style="width: 120px; padding: 4px; display: inline-block;">
                         <button type="submit" class="danger-btn" style="padding: 4px 10px; font-size: 0.85em;">Delete</button>
                     </form>
@@ -523,7 +527,7 @@ class FlatFileForumHandler(http.server.BaseHTTPRequestHandler):
                     <form method="POST" style="margin-top: 10px;">
                         <input type="hidden" name="action" value="edit_thread_title">
                         <input type="hidden" name="thread_slug" value="{thread_slug}">
-                        <input type="hidden" name="current_pin" value="{provided_pin}">
+                        <input type="hidden" name="current_pin" value="{html.escape(provided_pin)}">
                         <p><input type="text" name="new_title" placeholder="New Thread Title" required></p>
                         <p><input type="text" name="username" placeholder="Confirm Your Exact Creator Username" required></p>
                         <p><button type="submit" class="secondary-btn">Save Thread Title</button></p>
@@ -552,7 +556,7 @@ class FlatFileForumHandler(http.server.BaseHTTPRequestHandler):
             <form method="POST" enctype="multipart/form-data">
                 <input type="hidden" name="action" value="reply">
                 <input type="hidden" name="thread_slug" value="{thread_slug}">
-                <input type="hidden" name="current_pin" value="{provided_pin}">
+                <input type="hidden" name="current_pin" value="{html.escape(provided_pin)}">
                 <p><input type="text" name="author" placeholder="Your Name" required></p>
                 <p><textarea name="message" placeholder="Write your reply... (URLs become links)" rows="4" required></textarea></p>
                 <p><label class="file-label">Attach Image (Max 10MB):<br><input type="file" name="image" accept=".png,.jpg,.jpeg,.gif,.webp"></label></p>
