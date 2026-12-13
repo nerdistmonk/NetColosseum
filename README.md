@@ -5,7 +5,7 @@ nothing stops someone from masquerading as another user, a simple forum for a mo
 
 ## forum68k.py (MacPython 1.5.2)
 
-A backport of `forum.py` for MacPython 1.5.2 on 68k Macs, tested on System 7 under Basilisk68k.
+A backport of `forum-linux.py` for MacPython 1.5.2 on 68k Macs, tested on System 7 under Basilisk68k.
 
 - MacPython only accepts CR line endings, so `forum68k.py` is stored with CR endings and is ready to copy to the Mac as is. GitHub and most Linux editors show it as one long line; to edit it, convert to LF first (`tr '\r' '\n' < forum68k.py > edit.py`) and convert back afterwards (`tr '\n' '\r' < edit.py > forum68k.py`).
 - It listens on `localhost:8080`. Set `HOST = ''` in the script to reach it from other machines.
@@ -37,10 +37,10 @@ Both versions are a single script that serves the forum on port 8080 and keeps i
 2. Open it in a browser on the same machine: `http://localhost:8080/`.
 3. **Change the admin PIN straight away.** It is `0000` until you do. Use the "Change Admin PIN" form on the forum home page.
 
-### forum.py (modern Linux, Python 3)
+### forum-linux.py (modern Linux, Python 3)
 
 ```
-python3 forum.py
+python3 forum-linux.py
 ```
 
 Stop it with Ctrl-C. It only listens on `localhost` by default. It is written for current Linux systems and is not meant for classic Mac OS; use `forum68k.py` there.
@@ -58,7 +58,7 @@ The server handles one request at a time, which is fine for a small forum.
 
 1. Make the server listen on all interfaces.
    - `forum68k.py`: change `HOST = 'localhost'` to `HOST = ''` near the top.
-   - `forum.py`: change `'localhost'` to `''` in the `HTTPServer((...))` line at the bottom.
+   - `forum-linux.py`: change `'localhost'` to `''` in the `HTTPServer((...))` line at the bottom.
 2. Find the machine's IP address (on a classic Mac, the TCP/IP or MacTCP control panel; on Linux, `ip addr`).
 3. On the other machines, open `http://<that-ip>:8080/`.
 4. Allow port 8080 through any firewall on the host if it blocks it (on Linux, for example `sudo ufw allow from 192.168.0.0/24 to any port 8080`, adjusting the subnet to yours).
