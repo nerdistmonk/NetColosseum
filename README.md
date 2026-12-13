@@ -15,6 +15,18 @@ A backport of `forum.py` for MacPython 1.5.2 on 68k Macs, tested on System 7 und
 - The pages use plain HTML 3.2-style markup (tables, `<font>`, no CSS, emoji, `<details>` or placeholders) so they work in Netscape Communicator 4.08, which was also tested. The admin forms are always visible, and locked threads show `[locked]`.
 - Forms post to `/post` and redirect with a 302 that has a body, because Netscape 4 won't follow a redirect back to the URL it just posted to.
 
+## pyserv68k.py (static web server for MacPython 1.5.2)
+
+A small read-only web server for 68k Macs, in the spirit of `python3 -m http.server`. If a folder has an `index.html` (or `index.htm`) it is served, otherwise the folder's contents are listed. It is a single file with CR line endings, like `forum68k.py`, and was tested on System 7 under Basilisk68k.
+
+- **Choosing the folder to serve:** set `ROOT` near the top of the script, e.g. `ROOT = "Macintosh HD:Websites"` (Mac paths use `:`). If `ROOT` is empty, a "Choose the folder to serve" dialog appears when the server starts. Cancel it and the server won't start.
+- It listens on `localhost:8000`. Set `HOST = ''` to reach it from other machines (see the LAN notes in the setup guide) and change `PORT` if you like.
+- Only `GET` and `HEAD` are supported. There are no uploads, no CGI and no logins.
+- Requests that try to leave the served folder are refused (`..`, and `:` or `/` inside a name, which could otherwise reach other Mac folders and disks) and get a 404.
+- Files are sent in chunks, with a content type chosen from a small built-in table by extension (anything else is `application/octet-stream`).
+- Press Cmd-. to stop the server.
+- The same security cautions as the forum apply: plain HTTP and no access control, so only serve folders you are happy for everyone on the network to read.
+
 ## Setup guide
 
 Both versions are a single script that serves the forum on port 8080 and keeps its data in a `forum_data` folder next to it.
