@@ -585,9 +585,17 @@ class FlatFileForumHandler(BaseHTTPServer.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def redirect(self, url):
-        self.send_response(303)
+        # Netscape 4 wants a 302, an absolute Location and a body.
+        host = self.headers.getheader('Host', '')
+        if host:
+            url = "http://" + host + url
+        body = '<html><body>Redirecting to <a href="%s">%s</a></body></html>' % (url, url)
+        self.send_response(302)
         self.send_header('Location', url)
+        self.send_header('Content-type', 'text/html')
+        self.send_header('Content-Length', str(len(body)))
         self.end_headers()
+        self.wfile.write(body)
 
     def render_home(self):
         forum_name = get_forum_title()
@@ -607,7 +615,7 @@ class FlatFileForumHandler(BaseHTTPServer.BaseHTTPRequestHandler):
                     replies = max(0, len(files) - 1)
                     lock_icon = ""
                     if post['pin'] is not None:
-                        lock_icon = " \360\237\224\222"
+                        lock_icon = " [locked]"
                     threads_html.append(fill(THREAD_CARD, {
                         'slug': dir_name,
                         'title': escape(title),
@@ -669,7 +677,7 @@ class FlatFileForumHandler(BaseHTTPServer.BaseHTTPRequestHandler):
             for ext in ALLOWED_EXTENSIONS:
                 img_filename = file_id + ext
                 if os.path.exists(os.path.join(thread_dir, img_filename)):
-                    image_html = '<div class="post-image"><img src="/media/%s/%s" alt="Attached Image"></div>' % (thread_slug, img_filename)
+                    image_html = '<br><br><img src="/media/%s/%s" alt="Attached Image">' % (thread_slug, img_filename)
                     break
 
             delete_post_html = fill(DELETE_POST, {
@@ -691,13 +699,13 @@ class FlatFileForumHandler(BaseHTTPServer.BaseHTTPRequestHandler):
             'max_file': MAX_FILE_LABEL}))
 
     def send_html(self, content):
-        html_style = ""
+        background = ""
         if os.path.exists(BACK_FILE):
-            html_style = "background-image: url('/back.jpg'); background-size: cover; background-attachment: fixed; background-position: center;"
+            background = ' background="/back.jpg"'
 
         full_page = fill(PAGE, {
             'title': escape(get_forum_title()),
-            'style': html_style,
+            'background': background,
             'content': content})
 
         self.send_response(200)
@@ -708,183 +716,134 @@ class FlatFileForumHandler(BaseHTTPServer.BaseHTTPRequestHandler):
 
 
 THREAD_CARD = """
-            <div class="card">
-                <h3><a href="/thread/{slug}">{title}</a>{lock}</h3>
-                <p class="meta">Started by <strong>{author}</strong> | Replies: {replies}</p>
-            </div>
+            <table width="100%" border="1" cellpadding="6" cellspacing="0"><tr><td>
+                <b><a href="/thread/{slug}">{title}</a></b>{lock}<br>
+                <font size="-1">Started by <b>{author}</b> | Replies: {replies}</font>
+            </td></tr></table>
+            <br>
             """
 
 HOME_PAGE = """
-        <div class="header-flex">
-            <h1 style="margin: 0;">\360\237\217\233\357\270\217 {forum_name}</h1>
-            <div class="header-controls">
-                <details class="gear-menu">
-                    <summary title="Change Admin Code">#</summary>
-                    <div class="gear-dropdown">
-                        <form method="POST">
-                            <input type="hidden" name="action" value="edit_admin_pin">
-                            <p style="margin-top:0;"><input type="password" name="old_pin" placeholder="Current PIN" maxlength="4" required></p>
-                            <p><input type="password" name="new_pin" placeholder="New PIN" maxlength="4" required></p>
-                            <p style="margin-bottom:0;"><button type="submit" class="secondary-btn" style="width:100%;">Update PIN</button></p>
-                        </form>
-                    </div>
-                </details>
-                <details class="gear-menu">
-                    <summary title="Settings">\342\232\231\357\270\217</summary>
-                    <div class="gear-dropdown">
-                        <form method="POST">
-                            <input type="hidden" name="action" value="edit_forum_title">
-                            <p style="margin-top:0;"><input type="text" name="new_forum_title" placeholder="New Forum Name" required></p>
-                            <p><input type="password" name="pin" placeholder="Admin PIN" maxlength="4" required></p>
-                            <p style="margin-bottom:0;"><button type="submit" class="secondary-btn" style="width:100%;">Save</button></p>
-                        </form>
-                    </div>
-                </details>
-            </div>
-        </div>
+        <h1>{forum_name}</h1>
 
-        <div class="section" style="margin-top: 30px;">
-            <h2>Threads</h2>
-            {threads}
-        </div>
-        <div class="section">
-            <h2>Start a New Thread</h2>
-            <form method="POST" enctype="multipart/form-data">
-                <input type="hidden" name="action" value="create_thread">
-                <p><input type="text" name="author" placeholder="Your Name" required></p>
-                <p><input type="text" name="title" placeholder="Thread Title" required></p>
-                <p><textarea name="message" placeholder="What's on your mind? (URLs like https://... become links)" rows="4" required></textarea></p>
-                <p><input type="password" name="thread_pin" placeholder="Optional Private Thread Pincode (hides contents)" style="max-width: 300px;"></p>
-                <p><label class="file-label">Attach Image (Max {max_file}):<br><input type="file" name="image" accept=".png,.jpg,.jpeg,.gif"></label></p>
-                <p><button type="submit">Create Thread</button></p>
-            </form>
-        </div>
+        <h2>Threads</h2>
+        {threads}
+
+        <hr>
+        <h2>Start a New Thread</h2>
+        <form method="POST" action="/post" enctype="multipart/form-data">
+            <input type="hidden" name="action" value="create_thread">
+            <table cellpadding="3" cellspacing="0">
+            <tr><td align="right">Your Name:</td><td><input type="text" name="author" size="40"></td></tr>
+            <tr><td align="right">Thread Title:</td><td><input type="text" name="title" size="40"></td></tr>
+            <tr><td align="right" valign="top">Message:<br><font size="-1">(URLs become links)</font></td><td><textarea name="message" rows="6" cols="50" wrap="virtual"></textarea></td></tr>
+            <tr><td align="right">Private Pincode:<br><font size="-1">(optional, hides contents)</font></td><td><input type="password" name="thread_pin" size="10"></td></tr>
+            <tr><td align="right">Attach Image:<br><font size="-1">(max {max_file})</font></td><td><input type="file" name="image"></td></tr>
+            <tr><td></td><td><input type="submit" value="Create Thread"></td></tr>
+            </table>
+        </form>
+
+        <hr>
+        <h2>Admin</h2>
+        <form method="POST" action="/post">
+            <input type="hidden" name="action" value="edit_forum_title">
+            <table cellpadding="3" cellspacing="0">
+            <tr><td colspan="2"><b>Rename Forum</b></td></tr>
+            <tr><td align="right">New Forum Name:</td><td><input type="text" name="new_forum_title" size="30"></td></tr>
+            <tr><td align="right">Admin PIN:</td><td><input type="password" name="pin" size="6" maxlength="4"></td></tr>
+            <tr><td></td><td><input type="submit" value="Save"></td></tr>
+            </table>
+        </form>
+        <form method="POST" action="/post">
+            <input type="hidden" name="action" value="edit_admin_pin">
+            <table cellpadding="3" cellspacing="0">
+            <tr><td colspan="2"><b>Change Admin PIN</b></td></tr>
+            <tr><td align="right">Current PIN:</td><td><input type="password" name="old_pin" size="6" maxlength="4"></td></tr>
+            <tr><td align="right">New PIN:</td><td><input type="password" name="new_pin" size="6" maxlength="4"></td></tr>
+            <tr><td></td><td><input type="submit" value="Update PIN"></td></tr>
+            </table>
+        </form>
         """
 
 LOCKED_PAGE = """
-                <p><a href="/">&larr; Back to Forum Home</a></p>
-                <h1>\360\237\224\222 {title} (Protected)</h1>
-                <div class="card" style="text-align: center; padding: 30px;">
-                    <p>This thread is private and protected with a pincode.</p>
-                    <form method="GET" action="/thread/{slug}">
-                        <p><input type="password" name="pin" placeholder="Enter Thread Pincode" required style="max-width: 250px; margin: 0 auto; display: block;"></p>
-                        <p><button type="submit">Unlock Thread</button></p>
-                    </form>
-                </div>
+                <p><a href="/">&lt;- Back to Forum Home</a></p>
+                <h1>{title} (Protected)</h1>
+                <p>This thread is private and protected with a pincode.</p>
+                <form method="GET" action="/thread/{slug}">
+                    <p>Thread Pincode: <input type="password" name="pin" size="10">
+                    <input type="submit" value="Unlock Thread"></p>
+                </form>
                 """
 
 DELETE_POST = """
-                <details class="delete-post-details">
-                    <summary title="Delete Post">\360\237\227\221\357\270\217</summary>
-                    <form method="POST" style="margin-top: 5px;">
+                    <form method="POST" action="/post">
                         <input type="hidden" name="action" value="delete_post">
                         <input type="hidden" name="thread_slug" value="{slug}">
                         <input type="hidden" name="file_id" value="{file_id}">
                         <input type="hidden" name="current_pin" value="{pin}">
-                        <input type="password" name="pin" placeholder="Admin PIN" maxlength="4" required style="width: 120px; padding: 4px; display: inline-block;">
-                        <button type="submit" class="danger-btn" style="padding: 4px 10px; font-size: 0.85em;">Delete</button>
+                        <font size="-1">Delete post - Admin PIN:</font>
+                        <input type="password" name="pin" size="6" maxlength="4">
+                        <input type="submit" value="Delete">
                     </form>
-                </details>
                 """
 
 POST_CARD = """
-                <div class="card post" style="position: relative;">
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                        <p class="meta" style="margin-top: 0;"><strong>{author}</strong> posted:</p>
-                        {delete}
-                    </div>
-                    <div class="post-body">{body}</div>
-                    {image}
-                </div>
+                <table width="100%" border="1" cellpadding="6" cellspacing="0">
+                <tr><td bgcolor="#eeeeee"><font size="-1"><b>{author}</b> posted:</font></td></tr>
+                <tr><td>{body}{image}</td></tr>
+                <tr><td align="right">{delete}</td></tr>
+                </table>
+                <br>
                 """
 
 THREAD_PAGE = """
-        <p><a href="/">&larr; Back to Forum Home</a></p>
-        <h1>\360\237\224\222 {title}</h1>
+        <p><a href="/">&lt;- Back to Forum Home</a></p>
+        <h1>{title}</h1>
 
-        <div class="edit-box-container">
-            <div class="edit-box">
-                <details>
-                    <summary>\342\234\217\357\270\217 Edit Thread Title (Original Creator Only)</summary>
-                    <form method="POST" style="margin-top: 10px;">
-                        <input type="hidden" name="action" value="edit_thread_title">
-                        <input type="hidden" name="thread_slug" value="{slug}">
-                        <input type="hidden" name="current_pin" value="{pin}">
-                        <p><input type="text" name="new_title" placeholder="New Thread Title" required></p>
-                        <p><input type="text" name="username" placeholder="Confirm Your Exact Creator Username" required></p>
-                        <p><button type="submit" class="secondary-btn">Save Thread Title</button></p>
-                    </form>
-                </details>
-            </div>
+        {posts}
 
-            <div class="edit-box" style="margin-top: 10px;">
-                <details>
-                    <summary style="color: #cc0000;">\360\237\227\221\357\270\217 Delete Entire Thread (Admin PIN Required)</summary>
-                    <form method="POST" style="margin-top: 10px;">
-                        <input type="hidden" name="action" value="delete_thread">
-                        <input type="hidden" name="thread_slug" value="{slug}">
-                        <p><input type="password" name="pin" placeholder="Admin PIN" maxlength="4" required style="max-width: 200px;"></p>
-                        <p><button type="submit" class="danger-btn">Permanently Delete Thread</button></p>
-                    </form>
-                </details>
-            </div>
-        </div>
+        <hr>
+        <h3>Post a Reply</h3>
+        <form method="POST" action="/post" enctype="multipart/form-data">
+            <input type="hidden" name="action" value="reply">
+            <input type="hidden" name="thread_slug" value="{slug}">
+            <input type="hidden" name="current_pin" value="{pin}">
+            <table cellpadding="3" cellspacing="0">
+            <tr><td align="right">Your Name:</td><td><input type="text" name="author" size="40"></td></tr>
+            <tr><td align="right" valign="top">Message:<br><font size="-1">(URLs become links)</font></td><td><textarea name="message" rows="6" cols="50" wrap="virtual"></textarea></td></tr>
+            <tr><td align="right">Attach Image:<br><font size="-1">(max {max_file})</font></td><td><input type="file" name="image"></td></tr>
+            <tr><td></td><td><input type="submit" value="Post Reply"></td></tr>
+            </table>
+        </form>
 
-        <div class="section" style="margin-top: 20px;">
-            {posts}
-        </div>
-        <div class="section">
-            <h3>Post a Reply</h3>
-            <form method="POST" enctype="multipart/form-data">
-                <input type="hidden" name="action" value="reply">
-                <input type="hidden" name="thread_slug" value="{slug}">
-                <input type="hidden" name="current_pin" value="{pin}">
-                <p><input type="text" name="author" placeholder="Your Name" required></p>
-                <p><textarea name="message" placeholder="Write your reply... (URLs become links)" rows="4" required></textarea></p>
-                <p><label class="file-label">Attach Image (Max {max_file}):<br><input type="file" name="image" accept=".png,.jpg,.jpeg,.gif"></label></p>
-                <p><button type="submit">Post Reply</button></p>
-            </form>
-        </div>
+        <hr>
+        <form method="POST" action="/post">
+            <input type="hidden" name="action" value="edit_thread_title">
+            <input type="hidden" name="thread_slug" value="{slug}">
+            <input type="hidden" name="current_pin" value="{pin}">
+            <table cellpadding="3" cellspacing="0">
+            <tr><td colspan="2"><b>Edit Thread Title (Original Creator Only)</b></td></tr>
+            <tr><td align="right">New Title:</td><td><input type="text" name="new_title" size="40"></td></tr>
+            <tr><td align="right">Creator Username:</td><td><input type="text" name="username" size="40"></td></tr>
+            <tr><td></td><td><input type="submit" value="Save Thread Title"></td></tr>
+            </table>
+        </form>
+        <form method="POST" action="/post">
+            <input type="hidden" name="action" value="delete_thread">
+            <input type="hidden" name="thread_slug" value="{slug}">
+            <table cellpadding="3" cellspacing="0">
+            <tr><td colspan="2"><b>Delete Entire Thread (Admin PIN Required)</b></td></tr>
+            <tr><td align="right">Admin PIN:</td><td><input type="password" name="pin" size="6" maxlength="4"></td></tr>
+            <tr><td></td><td><input type="submit" value="Permanently Delete Thread"></td></tr>
+            </table>
+        </form>
         """
 
-PAGE = """<!DOCTYPE html>
-        <html>
+PAGE = """<html>
         <head>
-            <meta charset="utf-8">
             <title>{title}</title>
-            <style>
-                html { min-height: 100%; {style} }
-                body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 700px; margin: 40px auto; padding: 20px; line-height: 1.6; background: #fff; color: #333; border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); }
-                h1, h2, h3 { color: #111; }
-                a { color: #0066cc; text-decoration: none; }
-                a:hover { text-decoration: underline; }
-                .card { background: #fff; padding: 15px 20px; border-radius: 6px; border: 1px solid #ddd; margin-bottom: 15px; }
-                .meta { font-size: 0.85em; color: #666; margin-top: 5px; }
-                .section { margin-bottom: 40px; }
-                input[type="text"], input[type="password"], textarea { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; margin-top: 5px; font-family: inherit; }
-                .file-label { font-size: 0.9em; color: #555; display: block; margin-top: 10px; }
-                input[type="file"] { margin-top: 5px; }
-                button { background: #0066cc; color: white; border: none; padding: 10px 18px; border-radius: 4px; cursor: pointer; font-size: 1em; }
-                button:hover { background: #0052a3; }
-                .secondary-btn { background: #555; }
-                .secondary-btn:hover { background: #333; }
-                .danger-btn { background: #cc0000; color: white; border: none; padding: 10px 18px; border-radius: 4px; cursor: pointer; font-size: 1em; }
-                .danger-btn:hover { background: #990000; }
-                .post-image img { max-width: 100%; max-height: 400px; border-radius: 4px; margin-top: 12px; border: 1px solid #eee; display: block; }
-                .edit-box { background: #fff; padding: 10px 15px; border-radius: 6px; border: 1px solid #ddd; }
-                .edit-box summary { cursor: pointer; color: #0066cc; font-weight: 500; font-size: 0.9em; }
-                .header-flex { display: flex; align-items: center; justify-content: space-between; }
-                .header-controls { display: flex; gap: 10px; align-items: center; }
-                .gear-menu { position: relative; }
-                .gear-menu summary { list-style: none; cursor: pointer; font-size: 1.3em; padding: 5px; user-select: none; }
-                .gear-menu summary::-webkit-details-marker { display: none; }
-                .gear-dropdown { position: absolute; right: 0; background: #fff; border: 1px solid #ddd; padding: 15px; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); z-index: 100; width: 240px; margin-top: 5px; }
-                .delete-post-details summary { list-style: none; cursor: pointer; font-size: 1.1em; padding: 2px 6px; user-select: none; }
-                .delete-post-details summary::-webkit-details-marker { display: none; }
-                .delete-post-details form { position: absolute; right: 0; background: #fff; border: 1px solid #ddd; padding: 10px; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); z-index: 50; width: 200px; }
-            </style>
         </head>
-        <body>
+        <body bgcolor="#ffffff" text="#333333" link="#0066cc" vlink="#551a8b"{background}>
             {content}
         </body>
         </html>"""
